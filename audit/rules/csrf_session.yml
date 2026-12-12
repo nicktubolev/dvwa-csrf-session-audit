@@ -1,0 +1,95 @@
+rules:
+  # R1 — зміна стану за GET-запитом без перевірки анти-CSRF токена
+  - id: v16-state-change-get-without-csrf-token
+    languages: [php]
+    severity: ERROR
+    message: >-
+      Зміна стану (запит до БД) у гілці, що активується параметром $_GET,
+      без виклику checkToken(): можлива підробка міжсайтового запиту (CWE-352).
+    metadata: {cwe: "CWE-352", owasp: "A01:2021"}
+    patterns:
+      - pattern-inside: |
+          if (isset($_GET[$K])) { ... }
+      - pattern-not-inside: |
+          if (isset($_GET[$K])) { ... checkToken(...); ... }
+      - pattern: mysqli_query(...)
+
+  # R2 — «захист» від CSRF перевіркою підрядка в заголовку Referer
+  - id: v16-referer-substring-csrf-check
+    languages: [php]
+    severity: ERROR
+    message: >-
+      Рішення про довіру до запиту ухвалюється за входженням підрядка в
+      HTTP_REFERER. Заголовок контролює клієнт, перевірка обходиться (CWE-293).
+    metadata: {cwe: "CWE-293", owasp: "A01:2021"}
+    pattern-either:
+      - pattern: stripos($_SERVER['HTTP_REFERER'], ...)
+      - pattern: strpos($_SERVER['HTTP_REFERER'], ...)
+      - pattern: strstr($_SERVER['HTTP_REFERER'], ...)
+
+  # R3 — ідентифікатор сесії береться з cookie клієнта (фіксація сесії)
+  - id: v16-session-id-from-client
+    languages: [php]
+    severity: ERROR
+    message: >-
+      session_id() встановлюється значенням, яке надіслав клієнт; після входу
+      ідентифікатор не змінюється — фіксація сесії (CWE-384).
+    metadata: {cwe: "CWE-384", owasp: "A07:2021"}
+    pattern-either:
+      - pattern: session_id($_COOKIE[...])
+      - pattern: session_id($_GET[...])
+      - pattern: session_id($_REQUEST[...])
+
+  # R4 — cookie без атрибутів HttpOnly/Secure (виклик із ≤2 аргументами або з false)
+  - id: v16-setcookie-without-httponly
+    languages: [php]
+    severity: WARNING
+    message: >-
+      setcookie() без HttpOnly: значення доступне сценаріям JavaScript (CWE-1004)
+      і передається без SameSite (CWE-1275).
+    metadata: {cwe: "CWE-1004", owasp: "A05:2021"}
+    pattern-either:
+      - pattern: setcookie($N, $V)
+      - pattern: setcookie($N, $V, $E, $P, $D, $S, false)
+
+  # R5 — передбачуване значення сесійного ідентифікатора
+  - id: v16-predictable-session-value
+    languages: [php]
+    severity: ERROR
+    mode: taint
+    message: >-
+      Значення cookie сесії виводиться з лічильника або поточного часу —
+      ідентифікатор передбачуваний (CWE-330, CWE-341).
+    metadata: {cwe: "CWE-330", owasp: "A07:2021"}
+    pattern-sources:
+      - pattern: time()
+      - pattern: $_SESSION[$X]
+      - pattern: uniqid(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: setcookie($N, $V, ...)
+          - focus-metavariable: $V
+
+  # R6 — анти-CSRF токен з md5(uniqid()) — часова, а не криптографічна випадковість
+  - id: v16-weak-csrf-token-generation
+    languages: [php]
+    severity: WARNING
+    message: >-
+      Токен формується як md5(uniqid()): uniqid() залежить від часу в мікросекундах
+      і не є криптографічно стійким джерелом (CWE-330). Використайте random_bytes().
+    metadata: {cwe: "CWE-330", owasp: "A02:2021"}
+    pattern: md5(uniqid(...))
+
+  # R7 — вихід із системи без знищення сесії
+  - id: v16-logout-without-session-destroy
+    languages: [php]
+    severity: WARNING
+    message: >-
+      Функція виходу лише видаляє ім'я користувача з сесії, не викликаючи
+      session_destroy()/session_regenerate_id() — сесія не інвалідується (CWE-613).
+    metadata: {cwe: "CWE-613", owasp: "A07:2021"}
+    patterns:
+      - pattern: |
+          function dvwaLogout() { ... }
+      - pattern-not: |
+          function dvwaLogout() { ... session_destroy(); ... }

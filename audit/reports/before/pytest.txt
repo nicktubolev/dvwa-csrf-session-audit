@@ -1,0 +1,145 @@
+FFFFFFFF                                                                 [100%]
+=================================== FAILURES ===================================
+_________________ test_v01_csrf_password_change_requires_token _________________
+
+    def test_v01_csrf_password_change_requires_token():
+        s = login("low")
+        s.get(csrf_url(), timeout=5)
+>       assert not password_was_changed(), "пароль змінено запитом без анти-CSRF токена"
+E       AssertionError: пароль змінено запитом без анти-CSRF токена
+E       assert not True
+E        +  where True = password_was_changed()
+
+test_regression_v16.py:40: AssertionError
+____________________ test_v02_csrf_referer_substring_bypass ____________________
+
+    def test_v02_csrf_referer_substring_bypass():
+        s = login("medium")
+        s.get(csrf_url(), headers={"Referer": "http://attacker.example/127.0.0.1.html"}, timeout=5)
+>       assert not password_was_changed(), "перевірку Referer обійдено сторінкою зловмисника"
+E       AssertionError: перевірку Referer обійдено сторінкою зловмисника
+E       assert not True
+E        +  where True = password_was_changed()
+
+test_regression_v16.py:47: AssertionError
+___________________ test_v03_session_id_regenerated_on_login ___________________
+
+    def test_v03_session_id_regenerated_on_login():
+        fixed = "fixedbyattacker0000000016a"  # 26 символів, як у PHP
+        victim = requests.Session()
+        victim.cookies.set("PHPSESSID", fixed, domain="127.0.0.1", path="/")
+        login("low", session=victim)
+        assert is_logged_in(victim)
+        attacker = requests.Session()
+        attacker.cookies.set("PHPSESSID", fixed, domain="127.0.0.1", path="/")
+        attacker.cookies.set("security", "low", domain="127.0.0.1", path="/")
+>       assert not is_logged_in(attacker), "зловмисник автентифікований фіксованим ідентифікатором"
+E       AssertionError: зловмисник автентифікований фіксованим ідентифікатором
+E       assert not True
+E        +  where True = is_logged_in(<requests.sessions.Session object at 0x7f3418219040>)
+
+test_regression_v16.py:60: AssertionError
+_________________ test_v04_weak_session_id_unpredictable[low] __________________
+
+level = 'low'
+
+    @pytest.mark.parametrize("level", ["low", "medium", "high"])
+    def test_v04_weak_session_id_unpredictable(level):
+        s = login(level)
+        values = []
+        for _ in range(3):
+            before = int(time.time())
+            r = s.post(f"{BASE}/vulnerabilities/weak_id/", timeout=5)
+            value, header = set_cookie(r, "dvwaSession")
+            values.append(value)
+        small_md5 = {hashlib.md5(str(i).encode()).hexdigest() for i in range(1, 1000)}
+        for v in values:
+>           assert len(v) >= 32 and re.fullmatch(r"[0-9a-f]+", v), f"короткий/нецифровий id: {v!r}"
+E           AssertionError: короткий/нецифровий id: '1'
+E           assert (1 >= 32)
+E            +  where 1 = len('1')
+
+test_regression_v16.py:75: AssertionError
+________________ test_v04_weak_session_id_unpredictable[medium] ________________
+
+level = 'medium'
+
+    @pytest.mark.parametrize("level", ["low", "medium", "high"])
+    def test_v04_weak_session_id_unpredictable(level):
+        s = login(level)
+        values = []
+        for _ in range(3):
+            before = int(time.time())
+            r = s.post(f"{BASE}/vulnerabilities/weak_id/", timeout=5)
+            value, header = set_cookie(r, "dvwaSession")
+            values.append(value)
+        small_md5 = {hashlib.md5(str(i).encode()).hexdigest() for i in range(1, 1000)}
+        for v in values:
+>           assert len(v) >= 32 and re.fullmatch(r"[0-9a-f]+", v), f"короткий/нецифровий id: {v!r}"
+E           AssertionError: короткий/нецифровий id: '1797115284'
+E           assert (10 >= 32)
+E            +  where 10 = len('1797115284')
+
+test_regression_v16.py:75: AssertionError
+_________________ test_v04_weak_session_id_unpredictable[high] _________________
+
+level = 'high'
+
+    @pytest.mark.parametrize("level", ["low", "medium", "high"])
+    def test_v04_weak_session_id_unpredictable(level):
+        s = login(level)
+        values = []
+        for _ in range(3):
+            before = int(time.time())
+            r = s.post(f"{BASE}/vulnerabilities/weak_id/", timeout=5)
+            value, header = set_cookie(r, "dvwaSession")
+            values.append(value)
+        small_md5 = {hashlib.md5(str(i).encode()).hexdigest() for i in range(1, 1000)}
+        for v in values:
+            assert len(v) >= 32 and re.fullmatch(r"[0-9a-f]+", v), f"короткий/нецифровий id: {v!r}"
+>           assert v not in small_md5, "id є md5 від лічильника"
+E           AssertionError: id є md5 від лічильника
+E           assert 'c4ca4238a0b923820dcc509a6f75849b' not in {'00411460f7c92d2124a67ea0f4cb5f85', '006f52e9102a8d3be2fe5614f42ba989', '00ac8ed3b4327bdd4ebbebcb2ba10a00', '00ec53c4682d36f5c4359f4ae7bd7ba1', '01161aaa0b6d1345dd8fe4e481144d84', '01386bd6d8e091c2ab4c7c7de644d37b', ...}
+
+test_regression_v16.py:76: AssertionError
+________________________ test_v05_session_cookie_flags _________________________
+
+    def test_v05_session_cookie_flags():
+        s = requests.Session()
+        s.cookies.set("security", "low", domain="127.0.0.1", path="/")
+        r = s.get(f"{BASE}/login.php", timeout=5)
+        _, cookie = set_cookie(r, "PHPSESSID")
+        assert cookie, "сервер не видав PHPSESSID"
+>       assert "httponly" in cookie.lower(), "PHPSESSID без HttpOnly"
+E       AssertionError: PHPSESSID без HttpOnly
+E       assert 'httponly' in 'phpsessid=dlq1d1v5q4eufgvkujd2cv6in6; path=/'
+E        +  where 'phpsessid=dlq1d1v5q4eufgvkujd2cv6in6; path=/' = <built-in method lower of str object at 0x7f3418220690>()
+E        +    where <built-in method lower of str object at 0x7f3418220690> = 'PHPSESSID=dlq1d1v5q4eufgvkujd2cv6in6; path=/'.lower
+
+test_regression_v16.py:89: AssertionError
+_____________________ test_v05_logout_invalidates_session ______________________
+
+    def test_v05_logout_invalidates_session():
+        s = login("low")
+        old = [c.value for c in s.cookies if c.name == "PHPSESSID"][-1]
+        s.get(f"{BASE}/logout.php", timeout=5)
+        replay = requests.Session()
+        replay.cookies.set("PHPSESSID", old, domain="127.0.0.1", path="/")
+        replay.cookies.set("security", "low", domain="127.0.0.1", path="/")
+        r = replay.get(f"{BASE}/login.php", timeout=5)
+        new, _ = set_cookie(r, "PHPSESSID")
+>       assert new and new != old, "старий ідентифікатор сесії лишився дійсним після виходу"
+E       AssertionError: старий ідентифікатор сесії лишився дійсним після виходу
+E       assert ('')
+
+test_regression_v16.py:103: AssertionError
+=========================== short test summary info ============================
+FAILED test_regression_v16.py::test_v01_csrf_password_change_requires_token
+FAILED test_regression_v16.py::test_v02_csrf_referer_substring_bypass - Asser...
+FAILED test_regression_v16.py::test_v03_session_id_regenerated_on_login - Ass...
+FAILED test_regression_v16.py::test_v04_weak_session_id_unpredictable[low] - ...
+FAILED test_regression_v16.py::test_v04_weak_session_id_unpredictable[medium]
+FAILED test_regression_v16.py::test_v04_weak_session_id_unpredictable[high]
+FAILED test_regression_v16.py::test_v05_session_cookie_flags - AssertionError...
+FAILED test_regression_v16.py::test_v05_logout_invalidates_session - Assertio...
+8 failed in 0.47s
