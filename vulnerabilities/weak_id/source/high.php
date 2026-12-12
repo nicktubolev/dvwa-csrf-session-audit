@@ -1,14 +1,17 @@
 <?php
 
+// РГР v16, V-04 (CWE-330/341, CWE-1004): ідентифікатор із CSPRNG (160 біт),
+// cookie з HttpOnly, SameSite та Secure (якщо з'єднання HTTPS).
 $html = "";
 
 if ($_SERVER['REQUEST_METHOD'] == "POST") {
-	if (!isset ($_SESSION['last_session_id_high'])) {
-		$_SESSION['last_session_id_high'] = 0;
-	}
-	$_SESSION['last_session_id_high']++;
-	$cookie_value = md5($_SESSION['last_session_id_high']);
-	setcookie("dvwaSession", $cookie_value, time()+3600, "/vulnerabilities/weak_id/", $_SERVER['HTTP_HOST'], false, false);
+	$cookie_value = bin2hex(random_bytes(20));
+	setcookie("dvwaSession", $cookie_value, [
+		'expires'  => time() + 3600,
+		'path'     => '/vulnerabilities/weak_id/',
+		'secure'   => !empty($_SERVER['HTTPS']),
+		'httponly' => true,
+		'samesite' => 'Strict',
+	]);
 }
-
 ?>

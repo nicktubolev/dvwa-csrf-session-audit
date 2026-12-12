@@ -12,6 +12,11 @@ if (!file_exists(DVWA_WEB_PAGE_TO_ROOT . 'config/config.inc.php')) {
 // Include configs
 require_once DVWA_WEB_PAGE_TO_ROOT . 'config/config.inc.php';
 
+// РГР v16, V-03/V-05: безпечні налаштування сесії для всіх рівнів
+ini_set('session.use_strict_mode', '1');   // не приймати ідентифікатори, яких не видав сервер
+ini_set('session.cookie_httponly', '1');   // cookie недоступна з JavaScript
+ini_set('session.cookie_samesite', 'Lax'); // cookie не йде з міжсайтовими підзапитами
+
 // Declare the $html variable
 if( !isset( $html ) ) {
 	$html = "";
@@ -52,13 +57,13 @@ function dvwa_start_session() {
 		$samesite = "Strict";
 	}
 	else {
-		$httponly = false;
-		$samesite = "";
+		$httponly = true;   // РГР v16, V-05: було false
+		$samesite = "Lax";  // РГР v16, V-05: було ""
 	}
 
 	$maxlifetime = 86400;
 	$secure = false;
-	$domain = parse_url($_SERVER['HTTP_HOST'], PHP_URL_HOST);
+	$domain = ''; // РГР v16: host-only cookie (без Domain) — суворіше й без дублікатів cookie
 
 	/*
 	 * Need to do this as you can't update the settings of a session
@@ -94,15 +99,10 @@ function dvwa_start_session() {
 	 * set the id to its previous value using session_id(), which will force
 	 * the Set-Cookie header.
 	*/
-	if ($security_level == 'impossible') {
-		session_start();
-		session_regenerate_id(); // force a new id to be generated
-	}
-	else {
-		if (isset($_COOKIE[session_name()])) // if a session id already exists
-			session_id($_COOKIE[session_name()]); // we keep the same id
-		session_start(); // otherwise a new one will be generated here
-	}
+	// РГР v16, V-03: ідентифікатор оновлюється на всіх рівнях; значення з cookie
+	// клієнта більше не встановлюється через session_id() (CWE-384)
+	session_start();
+	session_regenerate_id(true); // true — видалити дані старої сесії
 }
 
 if (array_key_exists ("Login", $_POST) && $_POST['Login'] == "Login") {
@@ -140,6 +140,7 @@ function dvwaPageStartup( $pActions ) {
 function dvwaLogin( $pUsername ) {
 	$dvwaSession =& dvwaSessionGrab();
 	$dvwaSession[ 'username' ] = $pUsername;
+	session_regenerate_id(true); // РГР v16, V-03: новий id після автентифікації
 }
 
 
@@ -157,6 +158,7 @@ function dvwaIsLoggedIn() {
 function dvwaLogout() {
 	$dvwaSession =& dvwaSessionGrab();
 	unset( $dvwaSession[ 'username' ] );
+	session_regenerate_id(true); // РГР v16, V-05: старий id знищується (CWE-613)
 }
 
 
@@ -638,7 +640,8 @@ function checkToken( $user_token, $session_token, $returnURL ) {  # Validate the
 		return true;
 	}
 
-	if( $user_token !== $session_token || !isset( $session_token ) ) {
+	// РГР v16: порівняння за сталий час
+	if( !is_string( $user_token ) || !is_string( $session_token ) || !hash_equals( $session_token, $user_token ) ) {
 		dvwaMessagePush( 'CSRF token is incorrect' );
 		dvwaRedirect( $returnURL );
 	}
@@ -648,7 +651,7 @@ function generateSessionToken() {  # Generate a brand new (CSRF) token
 	if( isset( $_SESSION[ 'session_token' ] ) ) {
 		destroySessionToken();
 	}
-	$_SESSION[ 'session_token' ] = md5( uniqid() );
+	$_SESSION[ 'session_token' ] = bin2hex( random_bytes( 32 ) ); // РГР v16: CSPRNG замість md5(uniqid())
 }
 
 function destroySessionToken() {  # Destroy any session with the name 'session_token'

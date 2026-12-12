@@ -86,10 +86,12 @@ rules:
     severity: WARNING
     message: >-
       Функція виходу лише видаляє ім'я користувача з сесії, не викликаючи
-      session_destroy()/session_regenerate_id() — сесія не інвалідується (CWE-613).
+      session_destroy() або session_regenerate_id(true) — сесія не інвалідується (CWE-613).
     metadata: {cwe: "CWE-613", owasp: "A07:2021"}
     patterns:
       - pattern: |
           function dvwaLogout() { ... }
       - pattern-not: |
           function dvwaLogout() { ... session_destroy(); ... }
+      - pattern-not: |
+          function dvwaLogout() { ... session_regenerate_id(true); ... }

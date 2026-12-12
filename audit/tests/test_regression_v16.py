@@ -101,3 +101,16 @@ def test_v05_logout_invalidates_session():
     r = replay.get(f"{BASE}/login.php", timeout=5)
     new, _ = set_cookie(r, "PHPSESSID")
     assert new and new != old, "старий ідентифікатор сесії лишився дійсним після виходу"
+
+
+# Функціональний контроль: штатна зміна пароля через форму працює
+@pytest.mark.parametrize("level", ["low", "medium"])
+def test_functional_legit_password_change(level):
+    from conftest import get_token
+    s = login(level)
+    tok = get_token(s, "vulnerabilities/csrf/")
+    r = s.get(f"{BASE}/vulnerabilities/csrf/", timeout=5, params={
+        "password_current": PASS, "password_new": NEW_PASS, "password_conf": NEW_PASS,
+        "Change": "Change", "user_token": tok})
+    assert "Password Changed" in r.text
+    assert password_was_changed()
